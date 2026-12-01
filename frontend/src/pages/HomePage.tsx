@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { BreakingBar } from "@/components/BreakingBar";
 import { CategoryBlock } from "@/components/CategoryBlock";
 import { Container } from "@/components/Container";
+import { HomeSEO } from "@/components/HomeSEO";
 import { Newsletter } from "@/components/Newsletter";
 import { SectionHeader } from "@/components/SectionHeader";
 import { TranslatedText } from "@/components/TranslatedText";
@@ -153,7 +154,8 @@ export function HomePage() {
 
   return (
     <>
-      <h1 className="sr-only">{t("nav.home")}: {t("home.latestNews")}</h1>
+      <HomeSEO latestArticles={latest.data?.items} />
+      <h1 className="sr-only">Startup News Room: Indian startup, funding and technology news</h1>
       <BreakingBar stories={breaking.data} />
       <TopNewsCarousel stories={carouselStories.length > 0 ? carouselStories : undefined} />
 
