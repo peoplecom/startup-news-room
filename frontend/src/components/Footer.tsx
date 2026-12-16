@@ -7,7 +7,7 @@ import { LINKEDIN_URL, INSTAGRAM_URL, YOUTUBE_URL, HEADER_VARS } from "@/compone
 import { categories } from "@/data/categories";
 import { getCategoryLabel } from "@/i18n/categoryLabel";
 
-
+// Updated link styles to be dark and readable on the light background
 const linkCls =
   "inline-flex min-h-[32px] items-center text-sm text-[#565C5A] transition-colors hover:text-[#101312]";
 
