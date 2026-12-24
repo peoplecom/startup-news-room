@@ -40,7 +40,7 @@ function storyNotFoundHtml(template: string, slug: string): string {
   });
 }
 
-export async function GET(request: Request): Promise<Response> {
+export async function GET(request: Pick<Request, "url">): Promise<Response> {
   const requestUrl = new URL(request.url);
   const slug = requestUrl.searchParams.get("slug");
   const containsControlCharacter = slug
@@ -120,7 +120,7 @@ export default async function handler(
 
   const host = request.headers.host ?? "startupnewsroom.in";
   const requestUrl = new URL(request.url ?? "/", `https://${host}`);
-  const result = await GET(new Request(requestUrl));
+  const result = await GET({ url: requestUrl.toString() });
   response.statusCode = result.status;
   result.headers.forEach((value, name) => response.setHeader(name, value));
   response.end(await result.text());
