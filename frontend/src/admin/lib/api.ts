@@ -1,5 +1,5 @@
 // src/admin/lib/api.ts
-import type { KeyFact } from "@/types/story";
+import type { EditorialSection, KeyFact } from "@/types/story";
 
 const API_URL = import.meta.env["VITE_API_URL"] ?? "http://localhost:4000/api/v1";
 
@@ -43,6 +43,7 @@ export interface AdminStory {
     slug: string;
     summary: string;
     content: string;
+    editorialSections?: EditorialSection[];
     author: string;
     imageUrl: string;
     imageCredit: string;
@@ -62,7 +63,7 @@ export interface AdminStory {
     };
     isSponsored: boolean;
     sponsorName: string;
-    homepageSlot: "lead" | "top" | "none";
+    homepageSlot: "lead" | "top1" | "top2" | "top" | "none";
     breakingExpiresAt: string | null;
     tags: string[];
     status: "draft" | "published";

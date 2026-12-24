@@ -11,13 +11,19 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { TranslatedText } from "@/components/TranslatedText";
 import { TranslatedHighlightedText } from "@/components/TranslatedHighlightedText";
 import { ErrorState, GridSkeleton, LeadSkeleton, RowSkeleton } from "@/components/States";
-import { SourceLink, StoryLink, StoryMeta } from "@/components/StoryBits";
+import { StoryLink, StoryMeta } from "@/components/StoryBits";
 import { StoryCard } from "@/components/StoryCard";
 import { StoryImage } from "@/components/StoryImage";
 import { StoryRow } from "@/components/StoryRow";
 import { TopNewsCarousel } from "@/components/TopNewsCarousel";
 import { categories as staticCategories } from "@/data/categories"; // Fallback for category blocks
-import { getBreakingStories, getFeaturedStory, getStories, getTopStories } from "@/lib/api";
+import {
+  getBreakingStories,
+  getFeaturedStory,
+  getHomepageFeatureStories,
+  getStories,
+  getTopStories,
+} from "@/lib/api";
 import { formatTimeShort } from "@/lib/format";
 import { useApi } from "@/lib/use-api";
 import type { Story } from "@/types/story";
@@ -25,41 +31,71 @@ import { getCategoryLabel } from "@/i18n/categoryLabel";
 
 function LeadStory({ story }: { story: Story }) {
   const { t } = useTranslation();
-  const step = (i: number) => ({
+  const entrance = {
     initial: { opacity: 0, y: 12 },
     animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.5, delay: i * 0.08, ease: [0.22, 1, 0.36, 1] },
-  });
-
-  // Safe fallback for categories
+    transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const },
+  };
   const primaryCategory = story.categories?.[0] || "news";
 
   return (
-    <article className="group relative flex flex-col">
-      <motion.div {...step(0)}>
-        <StoryImage src={story.imageUrl} alt={story.title} ratio="16/9" priority badge={story.isBreaking ? t("breaking") : undefined} />
+    <article className="group relative">
+      <motion.div {...entrance}>
+        <div className="homepage-main-hero">
+          <StoryLink story={story} className="block">
+            <StoryImage
+              src={story.imageUrl}
+              alt={story.title}
+              ratio="16/9"
+              priority
+              zoom={false}
+              badge={story.isBreaking ? t("breaking") : undefined}
+              className="rounded-none ring-0"
+            />
+          </StoryLink>
+        </div>
+        <div className="mt-4">
+          <span className="font-label text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {getCategoryLabel(primaryCategory, t)}
+          </span>
+          <h2 className="headline mt-1.5 max-w-4xl text-[clamp(1.75rem,3.2vw,2.75rem)] font-bold leading-[1.12] tracking-[-0.02em] text-foreground">
+            <StoryLink story={story}>
+              <span className="link-underline"><TranslatedHighlightedText text={story.title} /></span>
+            </StoryLink>
+          </h2>
+          <p className="mt-2 line-clamp-3 max-w-[65ch] text-base leading-relaxed text-muted-foreground sm:text-lg">
+            <TranslatedText text={story.summary} />
+          </p>
+          <div className="mt-3 border-t border-border pt-3">
+            <StoryMeta story={story} readTime />
+          </div>
+        </div>
       </motion.div>
-      <motion.div {...step(1)} className="mt-4">
-        <span className="font-label text-xs uppercase tracking-wide text-muted-foreground">
+    </article>
+  );
+}
+
+function FeaturedTopCard({ story }: { story: Story }) {
+  const { t } = useTranslation();
+  const primaryCategory = story.categories?.[0] || "news";
+
+  return (
+    <article className="group relative min-w-0">
+      <StoryLink story={story} className="block h-full">
+        <StoryImage
+          src={story.imageUrl}
+          alt={story.title}
+          ratio="16/9"
+          badge={story.isBreaking ? t("breaking") : undefined}
+        />
+        <span className="font-label mt-2 block text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
           {getCategoryLabel(primaryCategory, t)}
         </span>
-      </motion.div>
-      <motion.div {...step(2)} className="mt-2.5">
-        <h2 className="headline text-[clamp(1.75rem,3.2vw,2.75rem)] font-bold leading-[1.12] tracking-[-0.02em] text-foreground">
-          <StoryLink story={story}>
-            <span className="link-underline"><TranslatedHighlightedText text={story.title} /></span>
-          </StoryLink>
-        </h2>
-      </motion.div>
-      <motion.div {...step(3)} className="mt-3">
-        <p className="line-clamp-2 max-w-[60ch] text-[1.0625rem] leading-[1.55] text-muted-foreground">
-          <TranslatedText text={story.summary} />
-        </p>
-      </motion.div>
-      <motion.div {...step(4)} className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <StoryMeta story={story} readTime />
-        <SourceLink story={story} />
-      </motion.div>
+        <h3 className="headline mt-1 line-clamp-2 text-sm font-bold leading-snug text-foreground sm:text-base">
+          <TranslatedHighlightedText text={story.title} />
+        </h3>
+        <StoryMeta story={story} className="mt-2 text-xs" />
+      </StoryLink>
     </article>
   );
 }
@@ -117,17 +153,37 @@ export function HomePage() {
 
   const breaking = useApi(getBreakingStories, []);
   const featured = useApi(getFeaturedStory, []);
+  const homepageFeatures = useApi(getHomepageFeatureStories, []);
   const top = useApi(getTopStories, []);
-  const latest = useApi(() => getStories({ limit: 50, region }), [region]);
+  const latest = useApi(() => getStories({ limit: 50, ...(region ? { region } : {}) }), [region]);
+
+  const mainHeroStory = featured.data ?? latest.data?.items[0];
+  const topFeatureStories = useMemo(() => {
+    const assigned = [homepageFeatures.data?.top1 ?? null, homepageFeatures.data?.top2 ?? null];
+    const excluded = new Set<string>([
+      ...(mainHeroStory ? [mainHeroStory._id] : []),
+      ...assigned.flatMap((story) => story ? [story._id] : []),
+      ...(top.data ?? []).map((story) => story._id),
+    ]);
+    const fallbackStories = (latest.data?.items ?? []).filter((story) => !excluded.has(story._id));
+
+    return assigned.map((story) => {
+      if (story) return story;
+      const fallback = fallbackStories.find((candidate) => !excluded.has(candidate._id));
+      if (fallback) excluded.add(fallback._id);
+      return fallback ?? null;
+    }).filter((story): story is Story => story !== null);
+  }, [homepageFeatures.data, latest.data, mainHeroStory, top.data]);
 
   const { pool, updates } = useMemo(() => {
     const allLatest = latest.data?.items ?? [];
     const map = new Map<string, Story>();
+    const excludedIds = new Set(topFeatureStories.map((story) => story._id));
 
     // Create ONE master pool of unique stories
-    if (featured.data) map.set(featured.data._id, featured.data);
-    top.data?.forEach((s) => { if (!map.has(s._id)) map.set(s._id, s); });
-    allLatest.forEach((s) => { if (!map.has(s._id)) map.set(s._id, s); });
+    if (mainHeroStory) map.set(mainHeroStory._id, mainHeroStory);
+    top.data?.forEach((s) => { if (!excludedIds.has(s._id) && !map.has(s._id)) map.set(s._id, s); });
+    allLatest.forEach((s) => { if (!excludedIds.has(s._id) && !map.has(s._id)) map.set(s._id, s); });
 
     const fullPool = Array.from(map.values());
 
@@ -137,10 +193,10 @@ export function HomePage() {
       .slice(0, 6);
 
     return { pool: fullPool, updates: sortedUpdates };
-  }, [featured.data, top.data, latest.data]);
+  }, [mainHeroStory, top.data, latest.data, topFeatureStories]);
 
   // Slice the unique pool so nothing repeats
-  const leadStory = pool[0];
+  const leadStory = mainHeroStory ?? pool[0];
   const topStoriesRows = pool.slice(1, 6);      // Next 5
   const carouselStories = pool.slice(6, 18);    // Next 12
   const latestGridStories = pool.slice(18, 30); // Next 12
@@ -154,10 +210,25 @@ export function HomePage() {
 
   return (
     <>
-      <HomeSEO latestArticles={latest.data?.items} />
+      <HomeSEO {...(latest.data?.items ? { latestArticles: latest.data.items } : {})} />
       <h1 className="sr-only">Startup News Room: Indian startup, funding and technology news</h1>
       <BreakingBar stories={breaking.data} />
-      <TopNewsCarousel stories={carouselStories.length > 0 ? carouselStories : undefined} />
+      <Container className="py-4 sm:py-6">
+        <div className="homepage-hero-top">
+          <section aria-label={t("home.featured")} className="homepage-featured-top">
+            <SectionHeader title={t("home.featured")} className="min-h-10 items-start" />
+            <div className="homepage-featured-top-cards">
+              {topFeatureStories.map((story) => (
+                <FeaturedTopCard key={story._id} story={story} />
+              ))}
+            </div>
+          </section>
+          <TopNewsCarousel
+            stories={carouselStories.length > 0 ? carouselStories : undefined}
+            className="homepage-top-carousel"
+          />
+        </div>
+      </Container>
 
       <Container>
         {latest.error ? (
@@ -175,14 +246,17 @@ export function HomePage() {
           </div>
         ) : (
           <>
-            <section aria-label={t("home.topStories")} style={{ paddingTop: "clamp(24px, 3vw, 40px)" }} className="border-b border-border pb-12">
-              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-8">
+            <section aria-label={t("home.featuredNews")} style={{ paddingTop: "clamp(24px, 3vw, 40px)" }} className="border-b border-border pb-12">
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start lg:gap-8">
                 {leadStory && (
-                  <div className="lg:col-span-8"><LeadStory story={leadStory} /></div>
+                  <div className="lg:col-span-8">
+                    <SectionHeader title={t("home.featuredNews")} />
+                    <LeadStory story={leadStory} />
+                  </div>
                 )}
                 <div className="flex flex-col lg:col-span-4">
                   <SectionHeader title={t("home.topStories")} />
-                  <div className="flex flex-col">
+                  <div className="homepage-top-stories-list flex flex-col">
                     {topStoriesRows.map((s) => <StoryRow key={s._id} story={s} />)}
                   </div>
                 </div>

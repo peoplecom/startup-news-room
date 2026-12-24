@@ -10,12 +10,12 @@ import {
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Container } from "@/components/Container";
 import { TranslatedHighlightedText } from "@/components/TranslatedHighlightedText";
 import { CarouselSkeleton } from "@/components/States";
 import { StoryImage } from "@/components/StoryImage";
 import { StoryMeta } from "@/components/StoryBits";
 import { cn } from "@/lib/utils";
+import { getCategoryLabel } from "@/i18n/categoryLabel";
 import type { Story } from "@/types/story";
 
 interface TopNewsCarouselProps {
@@ -25,6 +25,8 @@ interface TopNewsCarouselProps {
 
 function CarouselCard({ story, tabIndex }: { story: Story; tabIndex?: number }) {
   const { t } = useTranslation();
+  const primaryCategory = story.categories?.[0] || "news";
+
   return (
     <article className="group relative flex h-full min-w-0 flex-col select-none">
       <StoryImage
@@ -33,20 +35,22 @@ function CarouselCard({ story, tabIndex }: { story: Story; tabIndex?: number }) 
         ratio="16/9"
         badge={story.isBreaking ? t("breaking") : undefined}
       />
-      <div className="mt-2.5 flex flex-1 flex-col">
-        <h3 className="headline min-h-[3.9em] line-clamp-3 text-[0.9375rem] font-[650] leading-[1.3] text-foreground">
+      <div className="mt-2 flex flex-1 flex-col">
+        <span className="font-label block text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          {getCategoryLabel(primaryCategory, t)}
+        </span>
+        <h3 className="headline mt-1 line-clamp-2 text-sm font-bold leading-snug text-foreground sm:text-base">
           <Link
             to={`/news/${story.slug}`}
             tabIndex={tabIndex}
             className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-signal"
           >
             <span className="link-underline">
-              {/* 👇 Changed from TranslatedText to TranslatedHighlightedText */}
               <TranslatedHighlightedText text={story.title} />
             </span>
           </Link>
         </h3>
-        <div className="mt-auto pt-1.5">
+        <div className="mt-2">
           <StoryMeta story={story} />
         </div>
       </div>
@@ -200,9 +204,10 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
   });
 
   const getCardStep = useCallback(() => {
-    const width = window.innerWidth;
-    const cardWidth = width >= 1280 ? 240 : width >= 768 ? 220 : 200;
-    return cardWidth + 16;
+    const card =
+      trackRef.current?.querySelector("li") ??
+      scrollSnapRef.current?.querySelector("li");
+    return card ? card.getBoundingClientRect().width + 16 : 216;
   }, []);
 
   const stepBy = useCallback(
@@ -239,14 +244,14 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
       ref={sectionRef}
       aria-roledescription="carousel"
       aria-label={t("home.topNews")}
-      className={cn("relative py-6 sm:py-8", className)}
+      className={cn("relative", className)}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
       onFocus={onFocusIn}
       onBlur={onFocusOut}
     >
-      <Container>
-        <div className="mb-6 flex items-center justify-between gap-4">
+      <div className="homepage-top-carousel-content min-w-0">
+        <div className="mb-6 flex min-h-10 items-start justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="h-[18px] w-1 shrink-0 rounded-[1px] bg-signal" aria-hidden />
             <h2 className="headline text-[1.375rem] font-bold leading-tight tracking-[-0.02em] text-foreground">
@@ -304,7 +309,7 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
             {items.map((s, idx) => (
               <li
                 key={`${s._id}-${idx}`}
-                className="w-[200px] shrink-0 snap-start sm:w-[220px] xl:w-[240px]"
+                className="homepage-top-news-card shrink-0 snap-start"
               >
                 <CarouselCard story={s} />
               </li>
@@ -342,7 +347,7 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
                 {items.map((s, idx) => (
                   <li
                     key={`${s._id}-${idx}`}
-                    className="w-[200px] shrink-0 sm:w-[220px] xl:w-[240px]"
+                    className="homepage-top-news-card shrink-0"
                   >
                     <CarouselCard story={s} />
                   </li>
@@ -353,7 +358,7 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
                 {items.map((s, idx) => (
                   <li
                     key={`${s._id}-dup-${idx}`}
-                    className="w-[200px] shrink-0 sm:w-[220px] xl:w-[240px]"
+                    className="homepage-top-news-card shrink-0"
                   >
                     <CarouselCard story={s} tabIndex={-1} />
                   </li>
@@ -362,7 +367,7 @@ export function TopNewsCarousel({ stories, className }: TopNewsCarouselProps) {
             </motion.div>
           </div>
         )}
-      </Container>
+      </div>
     </section>
   );
 }

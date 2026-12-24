@@ -10,7 +10,7 @@ interface Props {
   ratio?: ImageRatio;
   eager?: boolean;
   priority?: boolean;
-  badge?: "Breaking" | "Live" | "Exclusive";
+  badge?: string | undefined;
   className?: string;
   zoom?: boolean;
 }

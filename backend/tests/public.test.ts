@@ -10,6 +10,53 @@ beforeAll(async () => {
 });
 
 describe('public story visibility', () => {
+    it('serves text-only editorial sections without an image URL', async () => {
+        const story = await Story.create(storyPayload({
+            title: 'Text Only Editorial Section Public Rendering Test',
+            editorialSections: [{
+                heading: 'Why it matters',
+                text: '<p>Important context without a photo.</p>',
+            }],
+        }));
+
+        const detail = await request(app).get(`/api/v1/stories/${story.slug}`);
+        expect(detail.status).toBe(200);
+        expect(detail.body.data.editorialSections).toEqual([{
+            heading: 'Why it matters',
+            text: '<p>Important context without a photo.</p>',
+            imageAlt: '',
+            imageCaption: '',
+        }]);
+    });
+
+    it('serves sanitized editorial sections on story pages without adding them to story lists', async () => {
+        const story = await Story.create(storyPayload({
+            title: 'Editorial Sections Story Public Rendering Test',
+            editorialSections: [{
+                heading: '<b>Mac mini</b>',
+                text: '<p>Useful <strong>AI</strong> workstation</p><script>alert(1)</script>',
+                imageUrl: 'https://images.example.com/mac-mini.jpg',
+                imageAlt: 'Mac mini computer',
+                imageCaption: '<em>Compact desktop computer</em>',
+            }],
+        }));
+
+        const detail = await request(app).get(`/api/v1/stories/${story.slug}`);
+        expect(detail.status).toBe(200);
+        expect(detail.body.data.editorialSections).toEqual([{
+            heading: 'Mac mini',
+            text: expect.stringContaining('<strong>AI</strong>'),
+            imageUrl: 'https://images.example.com/mac-mini.jpg',
+            imageAlt: 'Mac mini computer',
+            imageCaption: 'Compact desktop computer',
+        }]);
+        expect(detail.body.data.editorialSections[0].text).not.toContain('<script>');
+
+        const listing = await request(app).get('/api/v1/stories?limit=50');
+        const listedStory = listing.body.data.find((item: { slug: string }) => item.slug === story.slug);
+        expect(listedStory).not.toHaveProperty('editorialSections');
+    });
+
     it('preserves ampersands in new headlines and removes symbols from generated slugs', async () => {
         const headline = await Story.create(
             storyPayload({ title: 'Test & check', author: 'SNR Desk' }),
@@ -47,6 +94,38 @@ describe('public story visibility', () => {
         expect(rss.text).toContain('<title>Startup Raises $5M &amp; Expands Into Europe</title>');
         expect(rss.text).toContain('<pubDate>Sat, 01 Feb 2025 10:00:00 GMT</pubDate>');
         expect(rss.text).toContain(`https://startupnewsroom.in/news/${story.slug}`);
+    });
+
+    it('serves a news sitemap containing only stories published in the last 48 hours', async () => {
+        const now = Date.now();
+        const recent = await Story.create(storyPayload({
+            title: 'Recent News Sitemap Article & Published Today',
+            publishedAt: new Date(now - 24 * 60 * 60 * 1000),
+        }));
+        const old = await Story.create(storyPayload({
+            title: 'Older News Sitemap Article Outside Window',
+            publishedAt: new Date(now - 72 * 60 * 60 * 1000),
+        }));
+        const future = await Story.create(storyPayload({
+            title: 'Future News Sitemap Article Not Yet Published',
+            publishedAt: new Date(now + 60 * 60 * 1000),
+        }));
+        const draft = await Story.create(storyPayload({
+            title: 'Draft News Sitemap Article Must Be Omitted',
+            status: 'draft',
+            publishedAt: new Date(now - 60 * 60 * 1000),
+        }));
+
+        const response = await request(app).get('/api/v1/news-sitemap.xml');
+
+        expect(response.status).toBe(200);
+        expect(response.headers['content-type']).toContain('application/xml');
+        expect(response.text).toContain('xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"');
+        expect(response.text).toContain(`https://startupnewsroom.in/news/${recent.slug}`);
+        expect(response.text).toContain('Recent News Sitemap Article &amp; Published Today');
+        expect(response.text).not.toContain(old.slug);
+        expect(response.text).not.toContain(future.slug);
+        expect(response.text).not.toContain(draft.slug);
     });
 
     it('formats legacy plain-text article content when serving it without changing stored data', async () => {
@@ -304,6 +383,56 @@ describe('slug behaviour', () => {
         expect((await Story.findById(previous._id))?.homepageSlot).toBe('none');
         expect((await Story.find({ homepageSlot: 'lead' }))).toHaveLength(1);
         expect(String((await Story.findOne({ homepageSlot: 'lead' }))?._id)).toBe(String(next._id));
+    });
+
+    it.each(['top1', 'top2'] as const)('keeps only one story in the %s feature slot', async (slot) => {
+        const previous = await Story.create(
+            storyPayload({
+                title: `Previous ${slot} Homepage Feature Story Test`,
+                homepageSlot: slot,
+            }),
+        );
+        const next = await Story.create(
+            storyPayload({
+                title: `New ${slot} Homepage Feature Story Test`,
+                homepageSlot: slot,
+            }),
+        );
+
+        expect((await Story.findById(previous._id))?.homepageSlot).toBe('none');
+        expect(await Story.countDocuments({ homepageSlot: slot })).toBe(1);
+        expect(String((await Story.findOne({ homepageSlot: slot }))?._id)).toBe(String(next._id));
+    });
+
+    it('serves the two static homepage slots without duplicating them in top stories', async () => {
+        const first = await Story.create(
+            storyPayload({
+                title: 'First Static Homepage Feature Slot Story',
+                homepageSlot: 'top1',
+            }),
+        );
+        const second = await Story.create(
+            storyPayload({
+                title: 'Second Static Homepage Feature Slot Story',
+                homepageSlot: 'top2',
+            }),
+        );
+        await Story.create(
+            storyPayload({
+                title: 'Main Homepage Hero Story For Feature Slot Test',
+                homepageSlot: 'lead',
+            }),
+        );
+
+        const features = await request(app).get('/api/v1/stories/featured-slots');
+        expect(features.status).toBe(200);
+        expect(features.body.data.top1.title).toBe(first.title);
+        expect(features.body.data.top2.title).toBe(second.title);
+
+        const topStories = await request(app).get('/api/v1/stories/top');
+        const topStoryIds = topStories.body.data.map((story: { _id: string }) => story._id);
+        expect(topStoryIds).not.toContain(String(first._id));
+        expect(topStoryIds).not.toContain(String(second._id));
     });
 
     it('expires breaking status after 24 hours and honors an earlier explicit expiry', async () => {

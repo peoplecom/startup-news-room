@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { KeyFactsEditor } from "@/components/KeyFactsEditor";
-import type { KeyFact } from "@/types/story";
+import type { EditorialSection, KeyFact } from "@/types/story";
 import {
     adminErrorMessage,
     categories as categoriesApi,
@@ -19,6 +19,7 @@ interface FormState {
     seoTitle: string;
     summary: string;
     content: string;
+    editorialSections: EditorialSection[];
     keyFacts: KeyFact[];
     author: string;
     imageUrl: string;
@@ -34,7 +35,7 @@ interface FormState {
     // Editorial Controls
     isSponsored: boolean;
     sponsorName: string;
-    homepageSlot: "lead" | "top" | "none";
+    homepageSlot: "lead" | "top1" | "top2" | "top" | "none";
     breakingExpiresAt: string;
     // Status
     status: "draft" | "published";
@@ -43,8 +44,10 @@ interface FormState {
     isBreaking: boolean;
 }
 
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
 const empty: FormState = {
-    title: "", seoTitle: "", summary: "", content: "", keyFacts: [], author: "Staff",
+    title: "", seoTitle: "", summary: "", content: "", editorialSections: [], keyFacts: [], author: "Staff",
     imageUrl: "", imageCredit: "", categories: [],
     companiesInput: "", tagsInput: "",
     fundingAmountINR: "", fundingAmountUSD: "", fundingRound: "", fundingInvestors: "",
@@ -67,7 +70,8 @@ function fromLocalInput(local: string): string | null {
 
 function storyToForm(s: AdminStory): FormState {
     return {
-        title: s.title, seoTitle: s.seoTitle || "", summary: s.summary, content: s.content, keyFacts: s.keyFacts || [],
+        title: s.title, seoTitle: s.seoTitle || "", summary: s.summary, content: s.content,
+        editorialSections: s.editorialSections || [], keyFacts: s.keyFacts || [],
         author: s.author || "Staff", imageUrl: s.imageUrl, imageCredit: s.imageCredit,
         categories: s.categories?.length ? s.categories : [s.category].filter(Boolean),
         companiesInput: s.companies.join(", "), tagsInput: s.tags.join(", "),
@@ -96,6 +100,7 @@ export function StoryEditorPage() {
     const [loading, setLoading] = useState(isEdit);
     const [saving, setSaving] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [uploadingEditorialSection, setUploadingEditorialSection] = useState<number | null>(null);
     const [linkBusy, setLinkBusy] = useState(false);
     const [previewUrl, setPreviewUrl] = useState("");
     const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
@@ -131,6 +136,30 @@ export function StoryEditorPage() {
         if (s.length < 40) e.summary = "At least 40 characters";
         if (s.length > 500) e.summary = "At most 500 characters";
         if (!content) e.content = "Required";
+        const hasIncompleteEditorialSection = form.editorialSections.some((section) => {
+            const hasContent = Boolean(
+                section.heading?.trim() || section.text.trim() || section.imageUrl?.trim() ||
+                section.imageAlt?.trim() || section.imageCaption?.trim(),
+            );
+            const imageUrl = section.imageUrl?.trim();
+            const hasImageMetadata = Boolean(section.imageAlt?.trim() || section.imageCaption?.trim());
+            return hasContent && (
+                !section.text.trim() ||
+                (hasImageMetadata && !imageUrl) ||
+                (Boolean(imageUrl) && !imageUrl?.startsWith("https://"))
+            );
+        });
+        if (hasIncompleteEditorialSection) {
+            e.editorialSections = "Each section needs story text. Image alt text or captions require an HTTPS image URL.";
+        } else {
+            const editorialTextLength = form.editorialSections.reduce(
+                (total, section) => total + section.text.trim().length,
+                0,
+            );
+            if (editorialTextLength > 0 && content.length + editorialTextLength > 50000) {
+                e.editorialSections = "News Article and editorial section text must total 50,000 characters or fewer.";
+            }
+        }
         if (form.keyFacts.some((fact) => Boolean(fact.label.trim()) !== Boolean(fact.value.trim()))) {
             e.keyFacts = "Complete both the label and value, or remove the empty row.";
         }
@@ -165,6 +194,15 @@ export function StoryEditorPage() {
             seoTitle: form.seoTitle.trim(),
             summary: form.summary.trim(),
             content: form.content.trim(),
+            editorialSections: form.editorialSections
+                .filter((section) => section.text.trim())
+                .map((section) => ({
+                    heading: section.heading?.trim() || "",
+                    text: section.text.trim(),
+                    ...(section.imageUrl?.trim() ? { imageUrl: section.imageUrl.trim() } : {}),
+                    imageAlt: section.imageAlt?.trim() || "",
+                    imageCaption: section.imageCaption?.trim() || "",
+                })),
             keyFacts: form.keyFacts
                 .filter((fact) => fact.label.trim() && fact.value.trim())
                 .map((fact) => ({ label: fact.label.trim(), value: fact.value.trim() })),
@@ -222,6 +260,33 @@ export function StoryEditorPage() {
         }
     }
 
+    async function onEditorialImageUpload(index: number, e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+            toast.error("Choose a JPEG, PNG, or WebP image.");
+            e.target.value = "";
+            return;
+        }
+        if (file.size > MAX_IMAGE_SIZE_BYTES) {
+            toast.error("Image must be 5 MB or smaller.");
+            e.target.value = "";
+            return;
+        }
+
+        setUploadingEditorialSection(index);
+        try {
+            const result = await uploads.image(file);
+            updateEditorialSection(index, { imageUrl: result.url });
+            toast.success("Image uploaded to Cloudinary");
+        } catch (err) {
+            toast.error(adminErrorMessage(err, "Upload failed"));
+        } finally {
+            setUploadingEditorialSection(null);
+            e.target.value = "";
+        }
+    }
+
     async function onAutoFill() {
         if (!previewUrl.trim()) return;
         setLinkBusy(true);
@@ -239,6 +304,29 @@ export function StoryEditorPage() {
         } finally {
             setLinkBusy(false);
         }
+    }
+
+    function updateEditorialSection(index: number, patch: Partial<EditorialSection>) {
+        setForm((current) => ({
+            ...current,
+            editorialSections: current.editorialSections.map((section, sectionIndex) =>
+                sectionIndex === index ? { ...section, ...patch } : section,
+            ),
+        }));
+    }
+
+    function moveEditorialSection(index: number, direction: -1 | 1) {
+        setForm((current) => {
+            const nextIndex = index + direction;
+            if (nextIndex < 0 || nextIndex >= current.editorialSections.length) return current;
+            const editorialSections = [...current.editorialSections];
+            const currentSection = editorialSections[index];
+            const nextSection = editorialSections[nextIndex];
+            if (!currentSection || !nextSection) return current;
+            editorialSections[index] = nextSection;
+            editorialSections[nextIndex] = currentSection;
+            return { ...current, editorialSections };
+        });
     }
 
     if (loading) return <p className="text-sm text-muted-foreground">Loading story…</p>;
@@ -316,6 +404,82 @@ export function StoryEditorPage() {
                     onChange={(keyFacts) => update("keyFacts", keyFacts)}
                     error={errors.keyFacts}
                 />
+            </section>
+
+            <section className="space-y-4 rounded-lg border border-border bg-muted/10 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 className="font-label text-lg">Editorial Sections (Optional)</h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Add up to 20 story sections after the introduction. Images are optional and alternate sides on desktop.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        disabled={form.editorialSections.length >= 20 || uploadingEditorialSection !== null}
+                        onClick={() => update("editorialSections", [
+                            ...form.editorialSections,
+                            { heading: "", text: "", imageUrl: "", imageAlt: "", imageCaption: "" },
+                        ])}
+                        className="rounded border border-border bg-background px-3 py-2 text-sm font-medium disabled:opacity-50"
+                    >
+                        Add section
+                    </button>
+                </div>
+                {errors.editorialSections && <p className="text-sm text-signal">{errors.editorialSections}</p>}
+                {form.editorialSections.map((section, index) => (
+                    <fieldset key={index} className="space-y-3 rounded-lg border border-border bg-background p-4">
+                        <legend className="font-semibold">Section {index + 1}{section.imageUrl ? ` · Image ${index % 2 === 0 ? "right" : "left"}` : " · Text only"}</legend>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex gap-2">
+                                <button type="button" disabled={index === 0 || uploadingEditorialSection !== null} onClick={() => moveEditorialSection(index, -1)} className="rounded border border-border px-2 py-1 text-xs disabled:opacity-40">
+                                    Move up
+                                </button>
+                                <button type="button" disabled={index === form.editorialSections.length - 1 || uploadingEditorialSection !== null} onClick={() => moveEditorialSection(index, 1)} className="rounded border border-border px-2 py-1 text-xs disabled:opacity-40">
+                                    Move down
+                                </button>
+                                <button type="button" disabled={uploadingEditorialSection !== null} onClick={() => update("editorialSections", form.editorialSections.filter((_, sectionIndex) => sectionIndex !== index))} className="rounded border border-border px-2 py-1 text-xs text-signal disabled:opacity-40">
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+                        <Field id={`editorial-heading-${index}`} label="Section heading (optional)">
+                            <input id={`editorial-heading-${index}`} maxLength={180} value={section.heading || ""} onChange={(e) => updateEditorialSection(index, { heading: e.target.value })} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+                        </Field>
+                        <Field id={`editorial-text-${index}`} label="Story text" hint="Up to 2,000 characters; use blank lines between paragraphs.">
+                            <textarea id={`editorial-text-${index}`} required={Boolean(section.imageUrl || section.text || section.heading)} maxLength={2000} rows={5} value={section.text} onChange={(e) => updateEditorialSection(index, { text: e.target.value })} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+                        </Field>
+                        <Field id={`editorial-image-${index}`} label="Image URL (optional)">
+                            <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+                                <input id={`editorial-image-${index}`} type="url" value={section.imageUrl || ""} onChange={(e) => updateEditorialSection(index, { imageUrl: e.target.value })} placeholder="https://..." className="min-w-0 flex-1 rounded border border-border bg-background px-3 py-2" />
+                                <label className={cn(
+                                    "cursor-pointer rounded border border-border bg-background px-4 py-2 text-center text-sm font-medium",
+                                    (uploading || uploadingEditorialSection !== null) && "cursor-not-allowed opacity-50",
+                                )}>
+                                    {uploadingEditorialSection === index ? "Uploading…" : "Upload image"}
+                                    <input
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        disabled={uploading || uploadingEditorialSection !== null}
+                                        onChange={(e) => onEditorialImageUpload(index, e)}
+                                        className="hidden"
+                                    />
+                                </label>
+                            </div>
+                        </Field>
+                        {section.imageUrl?.startsWith("https://") && (
+                            <img src={section.imageUrl} alt="" className="max-h-56 w-full rounded object-contain" />
+                        )}
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field id={`editorial-alt-${index}`} label="Image alt text (optional)">
+                                <input id={`editorial-alt-${index}`} maxLength={300} value={section.imageAlt || ""} onChange={(e) => updateEditorialSection(index, { imageAlt: e.target.value })} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+                            </Field>
+                            <Field id={`editorial-caption-${index}`} label="Image caption (optional)">
+                                <input id={`editorial-caption-${index}`} maxLength={300} value={section.imageCaption || ""} onChange={(e) => updateEditorialSection(index, { imageCaption: e.target.value })} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+                            </Field>
+                        </div>
+                    </fieldset>
+                ))}
             </section>
 
             {/* MEDIA */}
@@ -402,11 +566,14 @@ export function StoryEditorPage() {
                     <h2 className="font-label text-lg">Editorial Controls</h2>
                 </div>
                 <Field id="homepageSlot" label="Homepage Slot">
-                    <select id="homepageSlot" value={form.homepageSlot} onChange={(e) => update("homepageSlot", e.target.value as any)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2">
+                    <select id="homepageSlot" value={form.homepageSlot} onChange={(e) => update("homepageSlot", e.target.value as FormState["homepageSlot"])} className="mt-1 w-full rounded border border-border bg-background px-3 py-2">
                         <option value="none">None (Default)</option>
-                        <option value="lead">Lead Story (Main Hero)</option>
+                        <option value="top1">Featured Story (Top 1)</option>
+                        <option value="top2">Featured Story (Top 2)</option>
+                        <option value="lead">Main Hero (Featured News)</option>
                         <option value="top">Top Stories Column</option>
                     </select>
+                    <p className="mt-1 text-xs text-muted-foreground">Each featured slot displays one published story; assigning another story replaces its current selection.</p>
                 </Field>
 
                 <div className="space-y-3 rounded border border-border p-3">
@@ -424,7 +591,7 @@ export function StoryEditorPage() {
                 </Field>
 
                 <Field id="status" label="Status">
-                    <select id="status" value={form.status} onChange={(e) => update("status", e.target.value as any)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2">
+                    <select id="status" value={form.status} onChange={(e) => update("status", e.target.value as FormState["status"])} className="mt-1 w-full rounded border border-border bg-background px-3 py-2">
                         <option value="draft">Draft (hidden)</option>
                         <option value="published">Published (live)</option>
                     </select>
@@ -452,8 +619,12 @@ export function StoryEditorPage() {
                     <button type="button" onClick={() => navigate("/admin/stories")} className="rounded border border-border px-4 py-2 text-sm font-medium">
                         Cancel
                     </button>
-                    <button type="submit" disabled={saving} className="rounded bg-foreground px-6 py-2 text-sm font-medium text-background disabled:opacity-60">
-                        {saving ? "Saving…" : isEdit ? "Update story" : "Create story"}
+                    <button
+                        type="submit"
+                        disabled={saving || uploading || uploadingEditorialSection !== null}
+                        className="rounded bg-foreground px-6 py-2 text-sm font-medium text-background disabled:opacity-60"
+                    >
+                        {saving ? "Saving…" : uploading || uploadingEditorialSection !== null ? "Uploading image…" : isEdit ? "Update story" : "Create story"}
                     </button>
                 </div>
             </div>

@@ -18,6 +18,7 @@ import {
     getStory,
     listBreaking,
     listFeatured,
+    listHomepageFeatureStories,
     listStories,
     listTop,
 } from '../controllers/story.controller.js';
@@ -29,7 +30,7 @@ import {
 import { contactHandler } from '../controllers/contact.controller.js';
 import { submitNews } from '../controllers/newsSubmission.controller.js';
 import { upload } from '../controllers/admin.upload.controller.js';
-import { getSitemap, getRss } from '../controllers/seo.controller.js';
+import { getNewsSitemap, getSitemap, getRss } from '../controllers/seo.controller.js';
 import { translateHandler } from '../controllers/translate.controller.js';
 import { z } from 'zod';
 import { requireAutomationKeyForSince } from '../middleware/automationAuth.js';
@@ -57,10 +58,12 @@ router.use((req, res, next) => {
 
 // SEO Routes
 router.get('/sitemap.xml', getSitemap);
+router.get('/news-sitemap.xml', getNewsSitemap);
 router.get('/rss.xml', getRss);
 
 // Order matters: specific routes before /stories/:slug
 router.get('/stories/featured', listFeatured);
+router.get('/stories/featured-slots', listHomepageFeatureStories);
 router.get('/stories/top', listTop);
 router.get('/stories/breaking', listBreaking);
 router.get(

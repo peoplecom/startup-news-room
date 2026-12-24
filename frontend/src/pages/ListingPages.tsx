@@ -1,6 +1,7 @@
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Helmet } from "react-helmet-async";
 import { btnPrimary, btnSecondary } from "@/components/Buttons";
 import { Container } from "@/components/Container";
 import { Reveal, RevealGroup, RevealItem } from "@/components/Reveal";
@@ -14,6 +15,7 @@ import { useApi } from "@/lib/use-api";
 import { categories } from "@/data/categories";
 import type { Category, Story } from "@/types/story";
 import { getCategoryLabel } from "@/i18n/categoryLabel";
+import { SITE_URL } from "@/lib/site";
 
 // 👇 Bulletproof StoryGrid that prevents React crashes
 function StoryGrid({ stories }: { stories: Story[] }) {
@@ -97,47 +99,87 @@ function CategoryPageInner({ category }: { category: Category }) {
 
   // Safe category label fallback
   const categoryName = getCategoryLabel(category.slug, t, category.name);
+  const pageTitle = `${categoryName} News | Startup News Room`;
+  const description =
+    category.description ||
+    `The latest ${categoryName} news, analysis, and updates from Startup News Room.`;
+  const canonicalUrl = `${SITE_URL}/category/${encodeURIComponent(category.slug)}`;
+  const categoryStructuredData = JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "CollectionPage",
+        name: pageTitle,
+        description,
+        url: canonicalUrl,
+        isPartOf: { "@id": `${SITE_URL}/#website` },
+      },
+      {
+        "@type": "ItemList",
+        itemListElement: items.map((story, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          url: `${SITE_URL}/news/${encodeURIComponent(story.slug)}`,
+          name: story.title,
+        })),
+      },
+    ],
+  }).replace(/</g, "\\u003c");
 
   return (
-    <Container className="section-y !pt-12">
-      <PageTitle
-        eyebrow={t("category.eyebrow")}
-        title={categoryName}
-      >
-        {category.description}
-      </PageTitle>
-      <div className="mt-12">
-        {error ? (
-          <ErrorState onRetry={() => setTick((t2) => t2 + 1)} />
-        ) : items.length === 0 && loading ? (
-          <GridSkeleton count={6} />
-        ) : items.length === 0 ? (
-          <EmptyState
-            title={t("category.noStories")}
-            body={t("category.noStoriesBody")}
-          />
-        ) : (
-          <>
-            <StoryGrid stories={items} />
-            {loading && (
-              <div className="mt-12">
-                <GridSkeleton count={3} />
-              </div>
-            )}
-            {hasMore && !loading && (
-              <div className="mt-16 flex justify-center">
-                <button
-                  onClick={() => setPage((p) => p + 1)}
-                  className={btnSecondary("min-w-[200px]")}
-                >
-                  {t("common.loadMore")}
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </Container>
+    <>
+      <Helmet>
+        <title>{pageTitle}</title>
+        <meta name="description" content={description} />
+        <meta name="robots" content="index, follow" />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Startup News Room" />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:image" content={`${SITE_URL}/startup_news_room_logo.jpg`} />
+        <meta property="og:image:alt" content="Startup News Room" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={pageTitle} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={`${SITE_URL}/startup_news_room_logo.jpg`} />
+        <script type="application/ld+json">{categoryStructuredData}</script>
+      </Helmet>
+      <Container className="section-y !pt-12">
+        <PageTitle eyebrow={t("category.eyebrow")} title={categoryName}>
+          {category.description}
+        </PageTitle>
+        <div className="mt-12">
+          {error ? (
+            <ErrorState onRetry={() => setTick((t2) => t2 + 1)} />
+          ) : items.length === 0 && loading ? (
+            <GridSkeleton count={6} />
+          ) : items.length === 0 ? (
+            <EmptyState title={t("category.noStories")} body={t("category.noStoriesBody")} />
+          ) : (
+            <>
+              <StoryGrid stories={items} />
+              {loading && (
+                <div className="mt-12">
+                  <GridSkeleton count={3} />
+                </div>
+              )}
+              {hasMore && !loading && (
+                <div className="mt-16 flex justify-center">
+                  <button
+                    onClick={() => setPage((p) => p + 1)}
+                    className={btnSecondary("min-w-[200px]")}
+                  >
+                    {t("common.loadMore")}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </Container>
+    </>
   );
 }
 

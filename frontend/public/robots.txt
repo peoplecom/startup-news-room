@@ -14,3 +14,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://startupnewsroom.in/sitemap.xml
+Sitemap: https://startupnewsroom.in/news-sitemap.xml

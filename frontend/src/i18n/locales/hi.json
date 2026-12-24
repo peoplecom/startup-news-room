@@ -30,6 +30,8 @@
         "policy": "नीति"
     },
     "home": {
+        "featured": "विशेष",
+        "featuredNews": "विशेष समाचार",
         "topStories": "मुख्य खबरें",
         "latestNews": "ताज़ा खबरें",
         "trending": "ट्रेंडिंग",

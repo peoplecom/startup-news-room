@@ -42,6 +42,8 @@
         "policy": "Policy"
     },
     "home": {
+        "featured": "Featured",
+        "featuredNews": "Featured news",
         "topStories": "Top stories",
         "latestNews": "Latest news",
         "trending": "Trending",

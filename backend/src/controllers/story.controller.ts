@@ -3,6 +3,7 @@ import { params, query } from '../middleware/validate.js';
 import {
     getBreakingStories,
     getFeaturedStory,
+    getHomepageFeatureStories,
     getRelatedStories,
     getStoryBySlug,
     getTopStories,
@@ -34,6 +35,11 @@ export const listStories: RequestHandler = async (req, res) => {
 export const listFeatured: RequestHandler = async (_req, res) => {
     const story = await getFeaturedStory();
     res.json({ data: story });
+};
+
+export const listHomepageFeatureStories: RequestHandler = async (_req, res) => {
+    const stories = await getHomepageFeatureStories();
+    res.json({ data: stories });
 };
 
 export const listTop: RequestHandler = async (_req, res) => {

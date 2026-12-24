@@ -1,20 +1,81 @@
 {
-    "rewrites": [
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
         {
-            "source": "/news/:slug",
-            "destination": "/api/story-meta?slug=:slug"
-        },
-        {
-            "source": "/sitemap.xml",
-            "destination": "https://startup-news-room-api.onrender.com/api/v1/sitemap.xml"
-        },
-        {
-            "source": "/rss.xml",
-            "destination": "https://startup-news-room-api.onrender.com/api/v1/rss.xml"
-        },
-        {
-            "source": "/(.*)",
-            "destination": "/index.html"
+          "type": "host",
+          "value": "startup-news-room.vercel.app"
         }
-    ]
+      ],
+      "destination": "https://startupnewsroom.in/:path*",
+      "statusCode": 301
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/news/:slug",
+      "destination": "/api/story-meta?slug=:slug"
+    },
+    {
+      "source": "/category/:slug",
+      "destination": "/api/category-meta?slug=:slug"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://startup-news-room-api.onrender.com/api/v1/sitemap.xml"
+    },
+    {
+      "source": "/news-sitemap.xml",
+      "destination": "https://startup-news-room-api.onrender.com/api/v1/news-sitemap.xml"
+    },
+    {
+      "source": "/rss.xml",
+      "destination": "https://startup-news-room-api.onrender.com/api/v1/rss.xml"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/latest",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/post-news",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/advertise",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/archive",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/search",
+      "destination": "/index.html"
+    }
+  ]
 }

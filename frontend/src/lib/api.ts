@@ -138,6 +138,19 @@ export async function getFeaturedStory(): Promise<Story | null> {
   return res.data ? adaptStory(res.data) : null;
 }
 
+export async function getHomepageFeatureStories(): Promise<{
+  top1: Story | null;
+  top2: Story | null;
+}> {
+  const res = await request<
+    BackendEnvelope<{ top1: Story | null; top2: Story | null }>
+  >("/stories/featured-slots");
+  return {
+    top1: res.data.top1 ? adaptStory(res.data.top1) : null,
+    top2: res.data.top2 ? adaptStory(res.data.top2) : null,
+  };
+}
+
 export async function getTopStories(): Promise<Story[]> {
   const res = await request<BackendEnvelope<Story[]>>("/stories/top");
   return res.data.map(adaptStory);

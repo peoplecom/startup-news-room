@@ -1,62 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { escapeHtml, injectSeoHtml } from "../src/lib/seo-html";
+import { injectStorySeoHtml, type StorySeoData } from "../src/lib/story-seo-html";
 
 const STORY_API_URL = "https://startup-news-room-api.onrender.com/api/v1";
 const SITE_URL = "https://startupnewsroom.in";
-
-interface StorySeoData {
-  slug: string;
-  title: string;
-  summary: string;
-  imageUrl: string;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function injectStorySeoHtml(html: string, story: StorySeoData): string {
-  const title = `${story.title} | Startup News Room`;
-  const pageUrl = `${SITE_URL}/news/${encodeURIComponent(story.slug)}`;
-  const safeTitle = escapeHtml(title);
-  const safeSummary = escapeHtml(story.summary);
-  const safeImageUrl = escapeHtml(story.imageUrl);
-  const safePageUrl = escapeHtml(pageUrl);
-
-  const titleTag = /<title\b[^>]*>[\s\S]*?<\/title>/i;
-  let result = html.replace(titleTag, `<title>${safeTitle}</title>`);
-  if (!titleTag.test(html)) {
-    result = result.replace(/<\/head>/i, `<title>${safeTitle}</title>\n</head>`);
-  }
-
-  const descriptionTag = `<meta name="description" content="${safeSummary}" />`;
-  const descriptionPattern = /<meta\s+name=["']description["'][^>]*>/i;
-  if (descriptionPattern.test(result)) {
-    result = result.replace(descriptionPattern, descriptionTag);
-  } else {
-    result = result.replace(/<\/head>/i, `${descriptionTag}\n</head>`);
-  }
-
-  const socialTags = [
-    `<link rel="canonical" href="${safePageUrl}" />`,
-    '<meta property="og:type" content="article" />',
-    `<meta property="og:title" content="${safeTitle}" />`,
-    `<meta property="og:description" content="${safeSummary}" />`,
-    `<meta property="og:image" content="${safeImageUrl}" />`,
-    `<meta property="og:url" content="${safePageUrl}" />`,
-    '<meta property="og:site_name" content="Startup News Room" />',
-    '<meta name="twitter:card" content="summary_large_image" />',
-    `<meta name="twitter:title" content="${safeTitle}" />`,
-    `<meta name="twitter:description" content="${safeSummary}" />`,
-    `<meta name="twitter:image" content="${safeImageUrl}" />`,
-  ].join("\n");
-
-  return result.replace(/<\/head>/i, `${socialTags}\n</head>`);
-}
 
 function htmlResponse(
   body: string,
@@ -70,6 +17,26 @@ function htmlResponse(
       "Cache-Control": cacheControl,
       "X-Content-Type-Options": "nosniff",
     },
+  });
+}
+
+function storyNotFoundHtml(template: string, slug: string): string {
+  const canonicalUrl = `${SITE_URL}/news/${encodeURIComponent(slug)}`;
+  return injectSeoHtml(template, {
+    title: "Story not found | Startup News Room",
+    description: "The story you requested could not be found.",
+    canonicalUrl,
+    imageUrl: `${SITE_URL}/startup_news_room_logo.jpg`,
+    imageAlt: "Startup News Room",
+    pageType: "website",
+    robots: "noindex, nofollow",
+    structuredData: {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: "Story not found | Startup News Room",
+      url: canonicalUrl,
+    },
+    bodyHtml: `<main id="main"><h1>Story not found</h1><p>The story “${escapeHtml(slug)}” could not be found.</p><a href="/">Back to Startup News Room</a></main>`,
   });
 }
 
@@ -106,9 +73,12 @@ export async function GET(request: Request): Promise<Response> {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(7000),
     });
+    if (storyResponse.status === 404) {
+      return htmlResponse(storyNotFoundHtml(indexHtml, slug), 404, "no-store");
+    }
     if (!storyResponse.ok) {
       console.error("Story metadata request failed", { slug, status: storyResponse.status });
-      return htmlResponse(indexHtml, 200, "no-store");
+      return htmlResponse(indexHtml, 503, "no-store");
     }
 
     const payload = (await storyResponse.json()) as { data?: StorySeoData };
@@ -123,10 +93,10 @@ export async function GET(request: Request): Promise<Response> {
       throw new Error("Story API returned incomplete metadata");
     }
 
-    return htmlResponse(injectStorySeoHtml(indexHtml, story));
+    return htmlResponse(injectStorySeoHtml(indexHtml, story, SITE_URL));
   } catch (error) {
     console.error("Story page rendering failed", { slug, error });
-    if (indexHtml) return htmlResponse(indexHtml, 200, "no-store");
+    if (indexHtml) return htmlResponse(indexHtml, 503, "no-store");
     return new Response("Unable to load this story right now.", {
       status: 503,
       headers: {

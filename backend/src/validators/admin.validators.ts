@@ -11,6 +11,17 @@ const keyFactsField = z.array(z.object({
     value: z.string().trim().min(1).max(300),
 }).strict()).max(8).optional();
 
+const editorialSectionsField = z.array(z.object({
+    heading: z.string().trim().max(180).optional(),
+    text: z.string().trim().min(1).max(2000),
+    imageUrl: httpsUrl.optional(),
+    imageAlt: z.string().trim().max(300).optional(),
+    imageCaption: z.string().trim().max(300).optional(),
+}).strict().refine(
+    (section) => Boolean(section.imageUrl) || (!section.imageAlt && !section.imageCaption),
+    'Image alt text and caption require an image URL',
+)).max(20).optional();
+
 const fundingDetailsSchema = z.object({
     amountINR: z.string().trim().max(50).optional(),
     amountUSD: z.string().trim().max(50).optional(),
@@ -18,12 +29,13 @@ const fundingDetailsSchema = z.object({
     investors: z.array(z.string().trim().max(80)).optional(),
 }).optional();
 
-export const createStorySchema = z
+const storyFieldsSchema = z
     .object({
         title: z.string().trim().min(10).max(180),
         seoTitle: z.string().trim().max(180).optional(),
         summary: z.string().trim().min(40).max(500),
         content: z.string().trim().min(1).max(50000),
+        editorialSections: editorialSectionsField,
         author: z.string().trim().max(120).optional(),
         imageUrl: httpsUrl,
         imageCredit: z.string().trim().max(200).optional(),
@@ -37,20 +49,31 @@ export const createStorySchema = z
         fundingDetails: fundingDetailsSchema,
         isSponsored: z.boolean().optional(),
         sponsorName: z.string().trim().max(120).optional(),
-        homepageSlot: z.enum(['lead', 'top', 'none']).optional(),
+        homepageSlot: z.enum(['lead', 'top1', 'top2', 'top', 'none']).optional(),
         breakingExpiresAt: z.coerce.date().optional().nullable(),
         tags: tagsField,
         status: z.enum(['draft', 'published']).default('draft'),
         publishedAt: z.coerce.date().optional(),
         isFeatured: z.boolean().optional(),
         isBreaking: z.boolean().optional(),
-    })
-    .strict();
+   })
+   .strict();
 
-export const automationCreateStorySchema = createStorySchema
+export const createStorySchema = storyFieldsSchema.superRefine((story, ctx) => {
+   const sectionTextLength = story.editorialSections?.reduce((total, section) => total + section.text.length, 0) ?? 0;
+   if (story.editorialSections?.length && story.content.length + sectionTextLength > 50000) {
+       ctx.addIssue({
+           code: z.ZodIssueCode.custom,
+           path: ['editorialSections'],
+           message: 'News Article and editorial section text must total 50,000 characters or fewer',
+       });
+   }
+});
+
+export const automationCreateStorySchema = storyFieldsSchema
     .omit({ title: true, categories: true })
     .extend({
-        headline: createStorySchema.shape.title,
+        headline: storyFieldsSchema.shape.title,
         category: z.string().trim().toLowerCase().min(1).max(80),
     })
     .strict()
@@ -60,11 +83,11 @@ export const automationCreateStorySchema = createStorySchema
         categories: [category],
     }));
 
-export const automationUpdateStorySchema = createStorySchema
+export const automationUpdateStorySchema = storyFieldsSchema
     .omit({ title: true, categories: true })
     .partial()
     .extend({
-        headline: createStorySchema.shape.title.optional(),
+        headline: storyFieldsSchema.shape.title.optional(),
         category: z.string().trim().toLowerCase().min(1).max(80).optional(),
     })
     .strict()
@@ -75,7 +98,16 @@ export const automationUpdateStorySchema = createStorySchema
         ...(category === undefined ? {} : { categories: [category] }),
     }));
 
-export const updateStorySchema = createStorySchema.partial().strict();
+export const updateStorySchema = storyFieldsSchema.partial().strict().superRefine((story, ctx) => {
+    const sectionTextLength = story.editorialSections?.reduce((total, section) => total + section.text.length, 0) ?? 0;
+    if (story.content !== undefined && story.editorialSections?.length && story.content.length + sectionTextLength > 50000) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['editorialSections'],
+            message: 'News Article and editorial section text must total 50,000 characters or fewer',
+        });
+    }
+});
 
 export const adminListStoriesQuerySchema = z
     .object({

@@ -14,6 +14,14 @@ export interface KeyFact {
   value: string;
 }
 
+export interface EditorialSection {
+  heading?: string;
+  text: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  imageCaption?: string;
+}
+
 export interface Story {
   _id: string;
   title: string;
@@ -21,6 +29,7 @@ export interface Story {
   slug: string;
   summary: string;
   content?: string;
+  editorialSections?: EditorialSection[];
   author?: string;
   imageUrl: string;
   imageCredit: string;
@@ -40,7 +49,7 @@ export interface Story {
   };
   isSponsored?: boolean;
   sponsorName?: string;
-  homepageSlot?: "lead" | "top" | "none";
+  homepageSlot?: "lead" | "top1" | "top2" | "top" | "none";
   breakingExpiresAt?: string | null;
   tags: string[];
   publishedAt: string;

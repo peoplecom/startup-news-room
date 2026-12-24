@@ -4,7 +4,7 @@ import { Story, type StoryAttrs } from '../models/Story.js';
 import { Category } from '../models/Category.js';
 import { PUBLIC_STORY_PROJECTION } from '../utils/storyConstants.js';
 import { ApiError } from '../utils/ApiError.js';
-import { sanitizeContent } from '../utils/sanitize.js';
+import { sanitizeContent, stripHtml } from '../utils/sanitize.js';
 
 export type PublicStory = Record<string, unknown>;
 
@@ -52,6 +52,18 @@ function stripScore<T>(doc: T): T {
 function formatPublicStory(doc: Record<string, unknown>): PublicStory {
     const story = stripScore({ ...doc });
     if (typeof story.content === 'string') story.content = sanitizeContent(story.content);
+    if (Array.isArray(story.editorialSections)) {
+        story.editorialSections = story.editorialSections.map((value) => {
+            const section = value as Record<string, unknown>;
+            return {
+                ...section,
+                heading: typeof section.heading === 'string' ? stripHtml(section.heading) : '',
+                text: typeof section.text === 'string' ? sanitizeContent(section.text) : '',
+                imageAlt: typeof section.imageAlt === 'string' ? stripHtml(section.imageAlt) : '',
+                imageCaption: typeof section.imageCaption === 'string' ? stripHtml(section.imageCaption) : '',
+            };
+        });
+    }
     story.isBreaking = isBreakingActive(story);
     delete story.breakingStartedAt;
     delete story.createdAt;
@@ -138,9 +150,31 @@ export async function getFeaturedStory(): Promise<PublicStory | null> {
     return findFeaturedOrLatest();
 }
 
+export async function getHomepageFeatureStories(): Promise<{
+    top1: PublicStory | null;
+    top2: PublicStory | null;
+}> {
+    const [top1, top2] = await Promise.all(
+        (['top1', 'top2'] as const).map((slot) =>
+            Story.findOne(publicStoryFilter({ homepageSlot: slot }))
+                .sort({ publishedAt: -1, _id: -1 })
+                .select(publicProjection())
+                .lean(),
+        ),
+    );
+
+    return {
+        top1: top1 ? formatPublicStory(top1 as Record<string, unknown>) : null,
+        top2: top2 ? formatPublicStory(top2 as Record<string, unknown>) : null,
+    };
+}
+
 export async function getTopStories(): Promise<PublicStory[]> {
     const featured = await findFeaturedOrLatest();
-    const filter = publicStoryFilter({ isSponsored: { $ne: true } });
+    const filter = publicStoryFilter({
+        isSponsored: { $ne: true },
+        homepageSlot: { $nin: ['lead', 'top1', 'top2'] },
+    });
     if (featured) filter._id = { $ne: (featured as { _id: unknown })._id };
 
     const pinned = await Story.find({ ...filter, homepageSlot: 'top' })
@@ -196,7 +230,9 @@ export async function getBreakingStories(): Promise<PublicStory[]> {
 }
 
 export async function getStoryBySlug(slug: string): Promise<PublicStory> {
-    const doc = await Story.findOne(publicStoryFilter({ slug })).select(publicProjection()).lean();
+    const doc = await Story.findOne(publicStoryFilter({ slug }))
+        .select({ ...publicProjection(), editorialSections: 1 })
+        .lean();
     if (!doc) throw ApiError.notFound('Story not found');
     return formatPublicStory(doc as Record<string, unknown>);
 }
@@ -287,6 +323,13 @@ export interface StoryInput {
     seoTitle?: string;
     summary: string;
     content?: string;
+    editorialSections?: {
+        heading?: string;
+        text: string;
+        imageUrl?: string | null;
+        imageAlt?: string;
+        imageCaption?: string;
+    }[];
     author?: string;
     imageUrl: string;
     imageCredit?: string;
@@ -305,13 +348,27 @@ export interface StoryInput {
     };
     isSponsored?: boolean;
     sponsorName?: string;
-    homepageSlot?: 'lead' | 'top' | 'none';
+    homepageSlot?: 'lead' | 'top1' | 'top2' | 'top' | 'none';
     breakingExpiresAt?: Date | null;
     tags?: string[];
     status?: 'draft' | 'published';
     publishedAt?: Date;
     isFeatured?: boolean;
     isBreaking?: boolean;
+}
+
+function assertEditorialContentLength(
+    content: string | undefined,
+    sections: StoryInput['editorialSections'],
+): void {
+    if (!sections?.length) return;
+    const totalLength = (content?.length ?? 0) +
+        sections.reduce((total, section) => total + section.text.length, 0);
+    if (totalLength > 50000) {
+        throw ApiError.badRequest('VALIDATION_ERROR', 'News Article and editorial section text must total 50,000 characters or fewer', [
+            { path: ['editorialSections'], message: 'Reduce the article or section text before saving' },
+        ]);
+    }
 }
 
 export async function assertCategoryExists(slug: string): Promise<void> {
@@ -328,6 +385,7 @@ export async function adminCreateStory(
     userId?: string,
     automationRequest?: { keyHash: string; requestHash: string },
 ) {
+    assertEditorialContentLength(input.content, input.editorialSections);
     for (const cat of input.categories) {
         await assertCategoryExists(cat);
     }
@@ -403,6 +461,7 @@ export async function adminUpdateStory(id: string, input: Partial<StoryInput>) {
 
     const data = Object.fromEntries(Object.entries(input).filter(([_, v]) => v !== undefined));
     Object.assign(story, data);
+    assertEditorialContentLength(story.content, story.editorialSections);
     await story.save();
     return story.toObject();
 }

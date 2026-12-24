@@ -30,6 +30,8 @@
         "policy": "ನೀತಿ"
     },
     "home": {
+        "featured": "ವೈಶಿಷ್ಟ್ಯಪೂರ್ಣ",
+        "featuredNews": "ವೈಶಿಷ್ಟ್ಯಪೂರ್ಣ ಸುದ್ದಿ",
         "topStories": "ಮುಖ್ಯ ಸುದ್ದಿ",
         "latestNews": "ಇತ್ತೀಚಿನ ಸುದ್ದಿ",
         "trending": "ಟ್ರೆಂಡಿಂಗ್",

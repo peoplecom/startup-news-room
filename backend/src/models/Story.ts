@@ -11,6 +11,17 @@ const keyFactSchema = new Schema(
     { _id: false },
 );
 
+const editorialSectionSchema = new Schema(
+    {
+        heading: { type: String, default: '', trim: true, maxlength: 180 },
+        text: { type: String, required: true, trim: true, maxlength: 2000 },
+        imageUrl: { type: String, trim: true, match: /^https:\/\// },
+        imageAlt: { type: String, default: '', trim: true, maxlength: 300 },
+        imageCaption: { type: String, default: '', trim: true, maxlength: 300 },
+    },
+    { _id: false },
+);
+
 const storySchema = new Schema(
     {
         title: { type: String, required: true, trim: true, minlength: 10, maxlength: 180 },
@@ -19,6 +30,11 @@ const storySchema = new Schema(
         summary: { type: String, required: true, trim: true, minlength: 40, maxlength: 500 },
         // 👇 Increased maxlength to 50,000 for HTML tables
         content: { type: String, default: '', trim: true, maxlength: 50000 },
+        editorialSections: {
+            type: [editorialSectionSchema],
+            default: [],
+            validate: [(sections: unknown[]) => sections.length <= 20, 'A story may have at most 20 editorial sections'],
+        },
         author: { type: String, default: 'Staff', trim: true, maxlength: 120 },
         imageUrl: { type: String, required: true, trim: true },
         imageCredit: { type: String, default: '', trim: true, maxlength: 200 },
@@ -40,7 +56,7 @@ const storySchema = new Schema(
         },
         isSponsored: { type: Boolean, default: false },
         sponsorName: { type: String, default: '', trim: true },
-        homepageSlot: { type: String, enum: ['lead', 'top', 'none'], default: 'none' },
+        homepageSlot: { type: String, enum: ['lead', 'top1', 'top2', 'top', 'none'], default: 'none' },
         breakingExpiresAt: { type: Date, default: null },
         breakingStartedAt: { type: Date, default: null },
 
@@ -98,6 +114,14 @@ storySchema.pre('validate', async function (this: HydratedDocument<StoryAttrs>) 
     if (typeof this.title === 'string') this.title = stripHtml(this.title);
     if (typeof this.summary === 'string') this.summary = stripHtml(this.summary);
     if (typeof this.content === 'string') this.content = sanitizeContent(this.content);
+    if (Array.isArray(this.editorialSections)) {
+        for (const section of this.editorialSections) {
+            section.heading = stripHtml(section.heading);
+            section.text = sanitizeContent(section.text);
+            section.imageAlt = stripHtml(section.imageAlt);
+            section.imageCaption = stripHtml(section.imageCaption);
+        }
+    }
 
     if (Array.isArray(this.tags)) {
         const cleaned = this.tags.map((t) => stripHtml(String(t)).trim().toLowerCase()).filter(Boolean);
@@ -109,7 +133,8 @@ storySchema.pre('validate', async function (this: HydratedDocument<StoryAttrs>) 
         this.companies = Array.from(new Set(cleaned));
     }
 
-    const text = [this.title, this.summary, stripHtml(this.content)].filter(Boolean).join(' ');
+    const sectionText = this.editorialSections.map((section) => stripHtml(section.text));
+    const text = [this.title, this.summary, stripHtml(this.content), ...sectionText].filter(Boolean).join(' ');
     const words = text.split(/\s+/).filter(Boolean).length;
     this.readTime = Math.max(1, Math.ceil(words / 200));
 
@@ -144,9 +169,9 @@ storySchema.pre('validate', async function (this: HydratedDocument<StoryAttrs>) 
 });
 
 storySchema.pre('save', async function (this: HydratedDocument<StoryAttrs>) {
-    if (this.homepageSlot === 'lead') {
+    if (this.homepageSlot === 'lead' || this.homepageSlot === 'top1' || this.homepageSlot === 'top2') {
         await mongoose.model('Story').updateMany(
-            { _id: { $ne: this._id }, homepageSlot: 'lead' },
+            { _id: { $ne: this._id }, homepageSlot: this.homepageSlot },
             { $set: { homepageSlot: 'none' } },
         );
     }

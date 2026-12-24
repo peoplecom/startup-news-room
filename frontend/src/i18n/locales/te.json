@@ -30,6 +30,8 @@
         "policy": "విధానం"
     },
     "home": {
+        "featured": "ప్రత్యేకం",
+        "featuredNews": "ప్రత్యేక వార్తలు",
         "topStories": "ప్రధాన వార్తలు",
         "latestNews": "తాజా వార్తలు",
         "trending": "ట్రెండింగ్",
