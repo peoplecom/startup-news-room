@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GET } from "../../api/category-meta";
+import { handleCategoryMetaRequest } from "../../api/category-meta";
 
 const indexHtml =
   '<html><head><title>Startup News Room</title><meta name="description" content="Default" /><link rel="canonical" href="https://startupnewsroom.in/" /><meta property="og:url" content="https://startupnewsroom.in/" /></head><body><div id="root"></div></body></html>';
@@ -34,7 +34,7 @@ describe("category metadata function", () => {
       );
     });
 
-    const response = await GET(
+    const response = await handleCategoryMetaRequest(
       new Request("https://startupnewsroom.in/api/category-meta?slug=funding"),
     );
     const html = await response.text();
@@ -61,7 +61,7 @@ describe("category metadata function", () => {
       return new Response(JSON.stringify({ data: [] }));
     });
 
-    const response = await GET(
+    const response = await handleCategoryMetaRequest(
       new Request("https://startupnewsroom.in/api/category-meta?slug=not-a-category"),
     );
     const html = await response.text();
@@ -76,7 +76,7 @@ describe("category metadata function", () => {
       .mockResolvedValueOnce(new Response(indexHtml))
       .mockResolvedValueOnce(new Response("unavailable", { status: 502 }));
 
-    const response = await GET(
+    const response = await handleCategoryMetaRequest(
       new Request("https://startupnewsroom.in/api/category-meta?slug=funding"),
     );
 

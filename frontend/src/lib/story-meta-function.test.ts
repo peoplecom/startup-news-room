@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
-import handler, { GET } from "../../api/story-meta";
+import handler, { handleStoryMetaRequest } from "../../api/story-meta";
 
 async function withStoryMetaServer(test: (url: string) => Promise<void>) {
   const server = createServer((request, response) => {
@@ -56,7 +56,7 @@ describe("story metadata function", () => {
       );
     });
 
-    const response = await GET(
+    const response = await handleStoryMetaRequest(
       new Request("https://startupnewsroom.in/api/story-meta?slug=company-raises-10m"),
     );
     const html = await response.text();
@@ -137,7 +137,7 @@ describe("story metadata function", () => {
       )
       .mockResolvedValueOnce(new Response('{"error":{"code":"NOT_FOUND"}}', { status: 404 }));
 
-    const response = await GET(
+    const response = await handleStoryMetaRequest(
       new Request("https://startupnewsroom.in/api/story-meta?slug=made-up-story"),
     );
     const html = await response.text();

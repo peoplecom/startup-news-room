@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { escapeHtml, injectSeoHtml } from "../src/lib/seo-html";
-import { injectStorySeoHtml, type StorySeoData } from "../src/lib/story-seo-html";
+import { escapeHtml, injectSeoHtml } from "./_lib/seo-html.js";
+import { injectStorySeoHtml, type StorySeoData } from "./_lib/story-seo-html.js";
 
 const STORY_API_URL = "https://startup-news-room-api.onrender.com/api/v1";
 const SITE_URL = "https://startupnewsroom.in";
@@ -40,8 +40,8 @@ function storyNotFoundHtml(template: string, slug: string): string {
   });
 }
 
-export async function GET(request: Pick<Request, "url">): Promise<Response> {
-  const requestUrl = new URL(request.url);
+export async function handleStoryMetaRequest(request: Pick<Request, "url">): Promise<Response> {
+  const requestUrl = new URL(request.url || "/", SITE_URL);
   const slug = requestUrl.searchParams.get("slug");
   const containsControlCharacter = slug
     ? [...slug].some((character) => character.charCodeAt(0) <= 0x1f)
@@ -111,17 +111,27 @@ export default async function handler(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (request.method !== "GET") {
-    response.statusCode = 405;
-    response.setHeader("Allow", "GET");
-    response.end("Method not allowed");
-    return;
-  }
+  try {
+    if (request.method !== "GET") {
+      response.statusCode = 405;
+      response.setHeader("Allow", "GET");
+      response.end("Method not allowed");
+      return;
+    }
 
-  const host = request.headers.host ?? "startupnewsroom.in";
-  const requestUrl = new URL(request.url ?? "/", `https://${host}`);
-  const result = await GET({ url: requestUrl.toString() });
-  response.statusCode = result.status;
-  result.headers.forEach((value, name) => response.setHeader(name, value));
-  response.end(await result.text());
+    const host = request.headers.host ?? "startupnewsroom.in";
+    const requestUrl = new URL(request.url ?? "/", `https://${host}`);
+    const result = await handleStoryMetaRequest({ url: requestUrl.toString() });
+    response.statusCode = result.status;
+    result.headers.forEach((value, name) => response.setHeader(name, value));
+    response.end(await result.text());
+  } catch (error) {
+    console.error("Story handler failed", { error });
+    if (!response.headersSent) {
+      response.statusCode = 500;
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      response.setHeader("Cache-Control", "no-store");
+    }
+    response.end("Unable to load this story right now.");
+  }
 }

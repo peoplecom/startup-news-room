@@ -3,9 +3,9 @@ import {
   injectCategorySeoHtml,
   type CategorySeoData,
   type CategoryStorySeoData,
-} from "../src/lib/category-seo-html";
-import { categories as fallbackCategories } from "../src/data/categories";
-import { escapeHtml, injectSeoHtml } from "../src/lib/seo-html";
+} from "./_lib/category-seo-html.js";
+import { fallbackCategories } from "./_lib/categories.js";
+import { escapeHtml, injectSeoHtml } from "./_lib/seo-html.js";
 
 const API_URL = "https://startup-news-room-api.onrender.com/api/v1";
 const SITE_URL = "https://startupnewsroom.in";
@@ -45,8 +45,10 @@ function categoryNotFoundHtml(template: string, slug: string): string {
   });
 }
 
-export async function GET(request: Pick<Request, "url">): Promise<Response> {
-  const requestUrl = new URL(request.url);
+export async function handleCategoryMetaRequest(
+  request: Pick<Request, "url">,
+): Promise<Response> {
+  const requestUrl = new URL(request.url || "/", SITE_URL);
   const slug = requestUrl.searchParams.get("slug");
   const containsControlCharacter = slug
     ? [...slug].some((character) => character.charCodeAt(0) <= 0x1f)
@@ -90,8 +92,9 @@ export async function GET(request: Pick<Request, "url">): Promise<Response> {
       data?: CategorySeoData[];
     };
     const category =
-      categoriesPayload.data?.find((item) => item.slug === slug) ??
-      fallbackCategories.find((item) => item.slug === slug);
+      (Array.isArray(categoriesPayload.data)
+        ? categoriesPayload.data.find((item) => item.slug === slug)
+        : undefined) ?? fallbackCategories.find((item) => item.slug === slug);
     if (!category || typeof category.name !== "string") {
       return htmlResponse(categoryNotFoundHtml(indexHtml, slug), 404, "no-store");
     }
@@ -140,17 +143,27 @@ export default async function handler(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  if (request.method !== "GET") {
-    response.statusCode = 405;
-    response.setHeader("Allow", "GET");
-    response.end("Method not allowed");
-    return;
-  }
+  try {
+    if (request.method !== "GET") {
+      response.statusCode = 405;
+      response.setHeader("Allow", "GET");
+      response.end("Method not allowed");
+      return;
+    }
 
-  const host = request.headers.host ?? "startupnewsroom.in";
-  const requestUrl = new URL(request.url ?? "/", `https://${host}`);
-  const result = await GET({ url: requestUrl.toString() });
-  response.statusCode = result.status;
-  result.headers.forEach((value, name) => response.setHeader(name, value));
-  response.end(await result.text());
+    const host = request.headers.host ?? "startupnewsroom.in";
+    const requestUrl = new URL(request.url ?? "/", `https://${host}`);
+    const result = await handleCategoryMetaRequest({ url: requestUrl.toString() });
+    response.statusCode = result.status;
+    result.headers.forEach((value, name) => response.setHeader(name, value));
+    response.end(await result.text());
+  } catch (error) {
+    console.error("Category handler failed", { error });
+    if (!response.headersSent) {
+      response.statusCode = 500;
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      response.setHeader("Cache-Control", "no-store");
+    }
+    response.end("Unable to load this category right now.");
+  }
 }
